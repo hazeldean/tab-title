@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Street Portrait — Pay Here</title>
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    /* ── Reset & tokens ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #f7f6f3;
+      --card:    #ffffff;
+      --border:  #e4e3df;
+      --text:    #18181b;
+      --muted:   #71717a;
+      --accent:  #18181b;
+      --green:   #16a34a;
+      --green-bg:#dcfce7;
+      --red:     #dc2626;
+      --radius:  16px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 18px 40px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap { width: 100%; max-width: 390px; }
+
+    /* ── Header ──────────────────────────────────────────────── */
+    .header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .header-icon {
+      font-size: 38px;
+      line-height: 1;
+      display: block;
+      margin-bottom: 12px;
+      /* avoid emoji color issues on some Androids */
+      font-style: normal;
+    }
+    .header h1 {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      margin-bottom: 5px;
+    }
+    .header p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* ── Price card ──────────────────────────────────────────── */
+    .price-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 20px;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+    .price-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .price-amount {
+      font-size: 52px;
+      font-weight: 800;
+      letter-spacing: -3px;
+      line-height: 1;
+    }
+    .price-desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 7px;
+      line-height: 1.4;
+    }
+
+    /* ── Payment card ────────────────────────────────────────── */
+    .payment-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 20px;
+      margin-bottom: 12px;
+    }
+
+    /* Payment Request Button (Apple Pay / Google Pay) */
+    #payment-request-button { /* populated by Stripe */ }
+    #pr-wrapper { display: none; }
+    #pr-wrapper.show { display: block; }
+
+    /* Divider */
+    .divider {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+    }
+    .divider.show { display: flex; }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Card form */
+    #card-section { display: none; }
+    #card-section.show { display: block; }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .card-wrapper {
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 12px;
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+    .card-wrapper:focus-within { border-color: var(--accent); }
+
+    /* Error */
+    #card-errors {
+      font-size: 13px;
+      color: var(--red);
+      min-height: 18px;
+      margin-top: 9px;
+    }
+
+    /* Pay button */
+    .pay-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 15px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      cursor: pointer;
+      margin-top: 14px;
+      transition: opacity 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .pay-btn:active:not(:disabled) { transform: scale(0.98); opacity: 0.85; }
+    .pay-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Spinner */
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255,255,255,0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.55s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Trust footer ────────────────────────────────────────── */
+    .trust {
+      text-align: center;
+      margin-top: 10px;
+    }
+    .trust p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .stripe-lock {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* ── Confirmation ─────────────────────────────────────────── */
+    #payment-screen { animation: fadeUp 0.25s ease; }
+
+    #confirmation {
+      display: none;
+      animation: fadeUp 0.35s ease;
+    }
+    #confirmation.show { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0);    }
+    }
+
+    .confirm-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 24px 32px;
+      text-align: center;
+    }
+    .check-ring {
+      width: 68px;
+      height: 68px;
+      background: var(--green-bg);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 22px;
+    }
+    .check-ring svg { width: 34px; height: 34px; }
+    .confirm-card h2 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      margin-bottom: 12px;
+    }
+    .confirm-card p {
+      font-size: 15px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  PAYMENT SCREEN                                           -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="wrap" id="payment-screen">
+
+  <div class="header">
+    <span class="header-icon" role="img" aria-label="camera">📷</span>
+    <h1>Street Portrait</h1>
+    <p>A moment, captured &amp; delivered.</p>
+  </div>
+
+  <!-- Price -->
+  <div class="price-card">
+    <p class="price-label">Today's price</p>
+    <p class="price-amount" id="display-price"></p>
+    <p class="price-desc">Digital portrait sent to you within 24 hours</p>
+  </div>
+
+  <!-- Payment methods -->
+  <div class="payment-card">
+
+    <!-- Apple Pay / Google Pay -->
+    <div id="pr-wrapper">
+      <div id="payment-request-button"></div>
+    </div>
+
+    <!-- Divider (visible when both options present) -->
+    <div class="divider" id="divider">or pay by card</div>
+
+    <!-- Card form fallback -->
+    <div id="card-section">
+      <label class="field-label" for="card-element">Card details</label>
+      <div class="card-wrapper">
+        <div id="card-element"></div>
+      </div>
+      <div id="card-errors" role="alert" aria-live="assertive"></div>
+      <button class="pay-btn" id="pay-btn" type="button">
+        Pay <span id="btn-price"></span>
+      </button>
+    </div>
+
+  </div>
+
+  <div class="trust">
+    <p>Payments are secure &amp; encrypted.</p>
+    <span class="stripe-lock">
+      <!-- Lock icon -->
+      <svg viewBox="0 0 16 16" fill="none" width="13" height="13" aria-hidden="true">
+        <rect x="3" y="7" width="10" height="8" rx="2" fill="#71717a"/>
+        <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="#71717a" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      Powered by Stripe
+    </span>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  CONFIRMATION SCREEN                                      -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="wrap" id="confirmation">
+  <div class="confirm-card">
+    <div class="check-ring">
+      <!-- Checkmark -->
+      <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <circle cx="17" cy="17" r="17" fill="#dcfce7"/>
+        <path d="M10 17.5l5 5 9-10" stroke="#16a34a" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <h2>Payment received!</h2>
+    <p>Your photographer will send your portrait shortly.<br><br>Thank you — it was a pleasure to capture your moment.</p>
+  </div>
+</div>
+
+
+<script>
+  // ╔══════════════════════════════════════════════════════════╗
+  // ║  CONFIGURATION — edit these lines                       ║
+  // ╚══════════════════════════════════════════════════════════╝
+  const PRICE_CENTS   = 2500;                       // 2500 = $25.00
+  const CURRENCY      = 'usd';
+  const DESCRIPTION   = 'Street Portrait';
+  const STRIPE_KEY    = 'YOUR_STRIPE_PUBLISHABLE_KEY';
+  const API_ENDPOINT  = '/api/create-payment-intent'; // your server endpoint
+  // ════════════════════════════════════════════════════════════
+
+  // Derived display strings
+  const dollars = Math.floor(PRICE_CENTS / 100);
+  const cents   = PRICE_CENTS % 100;
+  const displayPrice = cents === 0 ? `$${dollars}` : `$${dollars}.${String(cents).padStart(2,'0')}`;
+
+  document.getElementById('display-price').textContent = displayPrice;
+  document.getElementById('btn-price').textContent      = displayPrice;
+
+  // ── Stripe setup ───────────────────────────────────────────
+  const stripe   = Stripe(STRIPE_KEY);
+  const elements = stripe.elements();
+
+  // ── 1. Payment Request Button (Apple Pay / Google Pay) ─────
+  const paymentRequest = stripe.paymentRequest({
+    country:  'US',
+    currency: CURRENCY,
+    total:    { label: DESCRIPTION, amount: PRICE_CENTS },
+    requestPayerName:  false,
+    requestPayerEmail: false,
+  });
+
+  const prButton = elements.create('paymentRequestButton', {
+    paymentRequest,
+    style: {
+      paymentRequestButton: {
+        type:   'buy',
+        theme:  'dark',
+        height: '52px',
+      },
+    },
+  });
+
+  paymentRequest.canMakePayment().then(result => {
+    if (result) {
+      // Apple Pay or Google Pay available
+      document.getElementById('pr-wrapper').classList.add('show');
+      prButton.mount('#payment-request-button');
+      document.getElementById('divider').classList.add('show');
+    }
+    // Always show card form (either as fallback or alongside wallet pay)
+    document.getElementById('card-section').classList.add('show');
+  });
+
+  paymentRequest.on('paymentmethod', async ev => {
+    let clientSecret;
+    try {
+      ({ clientSecret } = await createPaymentIntent());
+    } catch {
+      ev.complete('fail');
+      return;
+    }
+
+    const { paymentIntent, error: confirmError } =
+      await stripe.confirmCardPayment(
+        clientSecret,
+        { payment_method: ev.paymentMethod.id },
+        { handleActions: false }
+      );
+
+    if (confirmError) {
+      ev.complete('fail');
+      return;
+    }
+
+    ev.complete('success');
+
+    if (paymentIntent.status === 'requires_action') {
+      const { error } = await stripe.confirmCardPayment(clientSecret);
+      if (error) { showError('Payment requires additional verification. Please try again.'); return; }
+    }
+
+    showConfirmation();
+  });
+
+  // ── 2. Card element ────────────────────────────────────────
+  const cardEl = elements.create('card', {
+    style: {
+      base: {
+        fontSize:   '16px',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+        color:      '#18181b',
+        '::placeholder': { color: '#a1a1aa' },
+      },
+      invalid: { color: '#dc2626' },
+    },
+  });
+  cardEl.mount('#card-element');
+  cardEl.on('change', e => showError(e.error ? e.error.message : ''));
+
+  // ── 3. Card form submit ────────────────────────────────────
+  document.getElementById('pay-btn').addEventListener('click', async () => {
+    const btn = document.getElementById('pay-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Processing…';
+
+    let clientSecret;
+    try {
+      ({ clientSecret } = await createPaymentIntent());
+    } catch {
+      showError('Could not start payment. Please try again.');
+      resetBtn(btn);
+      return;
+    }
+
+    const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+      payment_method: { card: cardEl },
+    });
+
+    if (error) {
+      showError(error.message);
+      resetBtn(btn);
+    } else if (paymentIntent.status === 'succeeded') {
+      showConfirmation();
+    }
+  });
+
+  // ── Helpers ────────────────────────────────────────────────
+  async function createPaymentIntent() {
+    const res = await fetch(API_ENDPOINT, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ amount: PRICE_CENTS, currency: CURRENCY }),
+    });
+    if (!res.ok) throw new Error('Server error');
+    return res.json(); // expects { clientSecret: "pi_...secret_..." }
+  }
+
+  function showError(msg) {
+    document.getElementById('card-errors').textContent = msg;
+  }
+
+  function resetBtn(btn) {
+    btn.disabled = false;
+    btn.innerHTML = `Pay ${displayPrice}`;
+  }
+
+  function showConfirmation() {
+    document.getElementById('payment-screen').style.display = 'none';
+    document.getElementById('confirmation').classList.add('show');
+  }
+</script>
+
+</body>
+</html>

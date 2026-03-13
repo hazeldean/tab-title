@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print QR Code — Street Portrait</title>
+  <!-- QRCode.js — generates QR codes client-side, no server needed -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
+          integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSi2Z8W/LDLA5KZiqRfwnvrOzBqPgSO0UFTQ=="
+          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --text:   #18181b;
+      --muted:  #71717a;
+      --border: #e4e3df;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: #fff;
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Setup panel (screen only) ─────────────────────────── */
+    .setup {
+      width: 100%;
+      max-width: 420px;
+      margin-bottom: 32px;
+    }
+    .setup h1 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .setup p {
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+    .url-row {
+      display: flex;
+      gap: 8px;
+    }
+    .url-input {
+      flex: 1;
+      font-size: 14px;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+    }
+    .url-input:focus { border-color: var(--text); }
+    .gen-btn {
+      padding: 10px 18px;
+      background: var(--text);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .gen-btn:active { opacity: 0.8; }
+    .print-btn {
+      display: block;
+      margin-top: 12px;
+      padding: 10px;
+      width: 100%;
+      background: none;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .print-btn:hover { border-color: var(--text); color: var(--text); }
+
+    /* ── Printable card ────────────────────────────────────── */
+    .card {
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+      text-align: center;
+      max-width: 320px;
+      width: 100%;
+    }
+
+    .card-top {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .card-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+    .card-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 22px;
+      line-height: 1.4;
+    }
+
+    #qr-output {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    #qr-output canvas,
+    #qr-output img {
+      border-radius: 8px;
+    }
+
+    .card-cta {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      margin-bottom: 4px;
+    }
+    .card-url {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, monospace;
+      word-break: break-all;
+    }
+
+    .placeholder-box {
+      width: 220px;
+      height: 220px;
+      background: #f4f4f5;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      padding: 16px;
+      line-height: 1.4;
+    }
+
+    /* ── Print styles ──────────────────────────────────────── */
+    @media print {
+      .setup  { display: none !important; }
+      body    { justify-content: flex-start; padding: 0; }
+      .card   { border: 1.5px solid #ccc; margin: 0 auto; border-radius: 12px; }
+      .card * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Setup controls (hidden when printing) -->
+  <div class="setup">
+    <h1>QR Code Generator</h1>
+    <p>Paste the URL where your payment page is hosted, then click Generate. Print the result and carry it with you.</p>
+    <div class="url-row">
+      <input
+        class="url-input"
+        id="url-input"
+        type="url"
+        placeholder="https://your-site.com/payment.html"
+        value=""
+      />
+      <button class="gen-btn" id="gen-btn">Generate</button>
+    </div>
+    <button class="print-btn" onclick="window.print()">🖨 Print this page</button>
+  </div>
+
+  <!-- Printable card -->
+  <div class="card" id="print-card">
+    <p class="card-top">📷 Street Photography</p>
+    <p class="card-title">Get Your Portrait</p>
+    <p class="card-sub">Scan to pay &amp; receive<br>your digital portrait</p>
+
+    <div id="qr-output">
+      <div class="placeholder-box">
+        Enter your URL above<br>and click Generate
+      </div>
+    </div>
+
+    <p class="card-cta">Scan to pay — $25</p>
+    <p class="card-url" id="url-display"></p>
+  </div>
+
+  <script>
+    // Pre-fill with the current origin + /payment.html as a convenience
+    const defaultUrl = `${location.origin}/payment.html`;
+    document.getElementById('url-input').value = defaultUrl;
+
+    document.getElementById('gen-btn').addEventListener('click', generate);
+    document.getElementById('url-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') generate();
+    });
+
+    function generate() {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+
+      const out = document.getElementById('qr-output');
+      out.innerHTML = ''; // clear previous
+
+      new QRCode(out, {
+        text:          url,
+        width:         220,
+        height:        220,
+        colorDark:     '#18181b',
+        colorLight:    '#ffffff',
+        correctLevel:  QRCode.CorrectLevel.M,
+      });
+
+      document.getElementById('url-display').textContent = url;
+    }
+
+    // Auto-generate on load with the default URL
+    generate();
+  </script>
+
+</body>
+</html>
