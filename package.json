@@ -1,0 +1,16 @@
+{
+  "name": "street-portrait-payment",
+  "version": "1.0.0",
+  "description": "Mobile payment page for street portrait photography",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "stripe": "^14.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
